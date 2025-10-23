@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>K-11 Cluster Analysis Dashboard</title>
+    <!-- Chosen Palette: Calm Analytics (Light Beige/Gray, Dark Slate, Blues, Oranges, Purples) -->
+    <!-- Application Structure Plan: A two-level SPA: 1) A main interactive 2x3 matrix (built with HTML/Tailwind) showing all 11 clusters mapped by UX score vs. Business Model. 2) A "drill-down" detail view, triggered by clicking a cluster, which dynamically loads that cluster's full analysis. This is user-friendly as it moves from macro-overview to micro-detail on demand. -->
+    <!-- Visualization & Content Choices: Report Info: Cluster Strategy Map -> Goal: Compare all clusters -> Viz: HTML/Tailwind Matrix Chart -> Interaction: Click/Hover -> Justification: Simple, clear, non-JS-lib dependent. Report Info: UX Vitals -> Goal: Show cluster's UX profile -> Viz: Chart.js Radar Chart -> Interaction: Static view -> Justification: Good for comparing multiple >3 dimensions. Report Info: Top Tech -> Goal: Show tech stack composition -> Viz: Chart.js Bar Charts -> Interaction: Static view -> Justification: Clear for ranked lists. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #fdfdfc;
+            color: #1a202c;
+        }
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        
+        .chart-container {
+            position: relative;
+            width: 100%;
+            height: 40vh;
+            max-height: 400px;
+        }
+        
+        .matrix-chart-container {
+            position: relative;
+            width: 100%;
+            height: 70vh;
+            max-height: 600px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .matrix-y-axis {
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 50px;
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding-top: 0.5rem;
+            padding-bottom: 0.5rem;
+            font-size: 0.875rem;
+            font-weight: 600;
+            color: #4b5563;
+        }
+
+        .matrix-plot-area-wrapper {
+            position: relative;
+            flex-grow: 1;
+            margin-left: 50px; /* Space for Y-axis */
+        }
+
+        .matrix-plot-area {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            border-left: 2px solid #e2e8f0;
+            border-bottom: 2px solid #e2e8f0;
+        }
+        
+        .matrix-x-axis {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            height: 40px;
+            text-align: center;
+            font-size: 0.875rem;
+            font-weight: 600;
+            color: #1a202c;
+            padding-top: 8px;
+            margin-left: 50px; /* Align with plot area */
+            margin-top: 12px; /* Space from plot area */
+        }
+
+        .matrix-plot-col {
+            position: relative;
+            height: 100%;
+            border-right: 1px dashed #e2e8f0;
+        }
+        .matrix-plot-col:last-child {
+            border-right: none;
+        }
+
+        .cluster-bubble {
+            position: absolute;
+            border-radius: 9999px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            color: #000;
+            border: 2px solid rgba(0,0,0,0.3);
+            cursor: pointer;
+            transition: all 0.2s ease-in-out;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            transform: translate(-50%, 0); /* Center bubble horizontally */
+            left: 50%; /* Center in column */
+        }
+        .cluster-bubble:hover {
+            transform: translate(-50%, 0) scale(1.1);
+            z-index: 10;
+        }
+
+        .card {
+            background-color: #ffffff;
+            border-radius: 0.75rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            border: 1px solid #e2e8f0;
+        }
+        .btn {
+            display: inline-block;
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.5rem;
+            background-color: #2563eb;
+            color: #ffffff;
+            font-weight: 600;
+            text-align: center;
+            cursor: pointer;
+            transition: background-color 0.3s ease;
+        }
+        .btn:hover {
+            background-color: #1d4ed8;
+        }
+        .tag {
+            display: inline-block;
+            padding: 0.25rem 0.75rem;
+            border-radius: 9999px;
+            font-size: 0.875rem;
+            font-weight: 500;
+        }
+    </style>
+</head>
+<body class="min-h-screen p-4 md:p-8">
+    <div class="container max-w-7xl mx-auto">
+        
+        <header class="mb-8">
+            <h1 class="text-4xl font-bold text-gray-900 mb-2">K-11 Cluster Analysis Dashboard</h1>
+            <p class="text-xl text-gray-600">An interactive explorer for the 11 website segments, their technology, and UX profiles.</p>
+        </header>
+
+        <main>
+            <!-- Overview Section (Matrix Chart) -->
+            <section id="overview-section" class="card p-6">
+                <h2 class="text-2xl font-semibold mb-2">Cluster Strategy Map: UX vs. Business Model</h2>
+                <p class="text-gray-700 mb-6">
+                    This chart maps all 11 clusters based on their **Overall UX Score** (vertical axis) and their **Primary Business Model** (horizontal axis).
+                    The **Color** shows the cluster's **Technology Philosophy**, and the **Bubble Size** shows its **Percent of Sites**.
+                    Click on any cluster bubble to drill down for a detailed analysis.
+                </p>
+                <div class="matrix-chart-container" id="matrix-chart">
+                    <div class="matrix-y-axis">
+                        <span>High UX</span>
+                        <span>Mid UX</span>
+                        <span>Low UX</span>
+                    </div>
+                    <div class="matrix-plot-area-wrapper">
+                        <div class="matrix-plot-area" id="matrix-plot-area">
+                            <div class="matrix-plot-col" id="col-none"></div>
+                            <div class="matrix-plot-col" id="col-ads"></div>
+                            <div class="matrix-plot-col" id="col-direct-sales"></div>
+                        </div>
+                    </div>
+                </div>
+                 <div class="matrix-x-axis">
+                    <div>None (Free)</div>
+                    <div>Ads</div>
+                    <div>Direct Sales</div>
+                </div>
+            </section>
+
+            <!-- Detail Section (Hidden by default) -->
+            <section id="detail-section" class="hidden mt-8">
+                <div class="flex items-center mb-6">
+                    <button id="back-button" class="btn">&larr; Back to Overview</button>
+                    <h2 id="detail-title" class="text-3xl font-bold text-gray-900 ml-6"></h2>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    
+                    <!-- Profile Card -->
+                    <div class="lg:col-span-1 card p-6">
+                        <h3 class="text-xl font-semibold mb-4">Cluster Profile</h3>
+                        <div id="detail-profile" class="space-y-3">
+                            <!-- JS will populate this -->
+                        </div>
+                    </div>
+
+                    <!-- UX Vitals Radar Chart -->
+                    <div class="lg:col-span-2 card p-6">
+                        <h3 class="text-xl font-semibold mb-4">Core UX Vitals</h3>
+                        <div class="chart-container">
+                            <canvas id="radar-chart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Tech Stack Bar Charts -->
+                    <div class="lg:col-span-3 card p-6">
+                        <h3 class="text-xl font-semibold mb-4">Top 5 Defining Technologies</h3>
+                        <div class="chart-container" style="height: 30vh; max-height: 250px;">
+                            <canvas id="tech-defining-chart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="lg:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="card p-6">
+                            <h3 class="text-xl font-semibold mb-4">Top 5 Contextual Technologies</h3>
+                            <div class="chart-container" style="height: 30vh; max-height: 250px;">
+                                <canvas id="tech-contextual-chart"></canvas>
+                            </div>
+                        </div>
+                        <div class="card p-6">
+                            <h3 class="text-xl font-semibold mb-4">Top 5 Foundational Technologies</h3>
+                            <div class="chart-container" style="height: 30vh; max-height: 250px;">
+                                <canvas id="tech-foundational-chart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <footer class="mt-12 text-center text-gray-500">
+            <p>Interactive Cluster Analysis. Data processed from web crawl.</p>
+        </footer>
+    </div>
+
+    <script>
+        // --- DATA STORE ---
+        // This is all the data synthesized from our analysis.
+        
+        const clusterData = {
+            0: {
+                persona: "Niche Public Service (WP)",
+                business_model: "None",
+                median_rank: 9191842,
+                tech_philosophy: "Platform (WordPress)",
+                ux_score: 8,
+                percent_sites: 8.7,
+                ads_density: 0.34,
+                google_search_reliance: 18.4,
+                ux_vitals: { "Preferences": 1, "Interactions": 1, "Navigation": 1, "Noise": 3, "Adaptive": 2 },
+                tech: {
+                    "Defining": [
+                        { "tech": "WordPress", "prevalence": 98.9 }
+                    ],
+                    "Contextual": [
+                        { "tech": "Yoast SEO", "prevalence": 40.9 },
+                        { "tech": "Contact Form 7", "prevalence": 28.0 },
+                        { "tech": "Elementor", "prevalence": 26.4 },
+                        { "tech": "Site Kit", "prevalence": 18.0 },
+                        { "tech": "WordPress Block Editor", "prevalence": 18.1 }
+                    ],
+                    "Foundational": [
+                        { "tech": "PHP", "prevalence": 99.8 },
+                        { "tech": "MySQL", "prevalence": 99.2 },
+                        { "tech": "jQuery", "prevalence": 92.0 },
+                        { "tech": "RSS", "prevalence": 81.6 },
+                        { "tech": "jQuery Migrate", "prevalence": 79.4 }
+                    ]
+                }
+            },
+            1: {
+                persona: "Legacy Retailer (PHP)",
+                business_model: "Direct Sales",
+                median_rank: 8275765,
+                tech_philosophy: "Framework/Custom (Legacy)",
+                ux_score: 7.5,
+                percent_sites: 13.9,
+                ads_density: 0.01,
+                google_search_reliance: 10.9,
+                ux_vitals: { "Preferences": 1, "Interactions": 1, "Navigation": 1, "Noise": 3, "Adaptive": 1.5 },
+                tech: {
+                    "Defining": [
+                        { "tech": "Cart Functionality", "prevalence": 31.0 }
+                    ],
+                    "Contextual": [
+                        { "tech": "WhatsApp Business Chat", "prevalence": 16.3 }
+                    ],
+                    "Foundational": [
+                        { "tech": "jQuery", "prevalence": 80.9 },
+                        { "tech": "Google Analytics", "prevalence": 58.4 },
+                        { "tech": "PHP", "prevalence": 44.3 },
+                        { "tech": "Google Font API", "prevalence": 43.4 },
+                        { "tech": "Bootstrap", "prevalence": 40.5 }
+                    ]
+                }
+            },
+            2: {
+                persona: "Long-Tail Retailer (Mixed)",
+                business_model: "Direct Sales",
+                median_rank: 7251752,
+                tech_philosophy: "Hybrid (Shopify + React)",
+                ux_score: 14,
+                percent_sites: 4.8,
+                ads_density: 0.0,
+                google_search_reliance: 10.9,
+                ux_vitals: { "Preferences": 2.5, "Interactions": 3, "Navigation": 2.5, "Noise": 3, "Adaptive": 3 },
+                tech: {
+                    "Defining": [
+                        { "tech": "Cart Functionality", "prevalence": 83.6 },
+                        { "tech": "Shopify", "prevalence": 64.6 },
+                        { "tech": "Shop Pay", "prevalence": 36.8 }
+                    ],
+                    "Contextual": [
+                        { "tech": "Apple Pay", "prevalence": 41.1 },
+                        { "tech": "PayPal", "prevalence": 39.0 },
+                        { "tech": "React", "prevalence": 35.0 },
+                        { "tech": "Sentry", "prevalence": 21.1 },
+                        { "tech": "Cloudflare Bot Management", "prevalence": 20.1 }
+                    ],
+                    "Foundational": [
+                        { "tech": "HSTS", "prevalence": 99.2 },
+                        { "tech": "Priority Hints", "prevalence": 94.8 },
+                        { "tech": "core-js", "prevalence": 89.2 },
+                        { "tech": "HTTP/3", "prevalence": 84.3 },
+                        { "tech": "Cloudflare", "prevalence": 77.5 }
+                    ]
+                }
+            },
+            3: {
+                persona: "SEO-Driven Hybrid (React)",
+                business_model: "Direct Sales",
+                median_rank: 14553631,
+                tech_philosophy: "Framework/Custom (Modern)",
+                ux_score: 11,
+                percent_sites: 8.1,
+                ads_density: 0.95,
+                google_search_reliance: 34.1,
+                ux_vitals: { "Preferences": 2, "Interactions": 2, "Navigation": 2, "Noise": 3, "Adaptive": 2 },
+                tech: {
+                    "Defining": [],
+                    "Contextual": [
+                        { "tech": "React", "prevalence": 27.1 },
+                        { "tech": "Sentry", "prevalence": 17.7 },
+                        { "tech": "Webpack", "prevalence": 16.0 },
+                        { "tech": "Cloudflare Bot Management", "prevalence": 15.4 }
+                    ],
+                    "Foundational": [
+                        { "tech": "Google Analytics", "prevalence": 57.5 },
+                        { "tech": "HSTS", "prevalence": 48.8 },
+                        { "tech": "jQuery", "prevalence": 47.1 },
+                        { "tech": "Cloudflare", "prevalence": 37.8 },
+                        { "tech": "HTTP/3", "prevalence": 36.9 }
+                    ]
+                }
+            },
+            4: {
+                persona: "WooCommerce Retailer",
+                business_model: "Direct Sales",
+                median_rank: 9449302,
+                tech_philosophy: "Platform (WordPress)",
+                ux_score: 8,
+                percent_sites: 12.5,
+                ads_density: 0.04,
+                google_search_reliance: 16.1,
+                ux_vitals: { "Preferences": 1, "Interactions": 1, "Navigation": 1, "Noise": 3, "Adaptive": 2 },
+                tech: {
+                    "Defining": [
+                        { "tech": "WordPress", "prevalence": 99.7 },
+                        { "tech": "WooCommerce", "prevalence": 84.9 }
+                    ],
+                    "Contextual": [
+                        { "tech": "Yoast SEO", "prevalence": 51.1 },
+                        { "tech": "Elementor", "prevalence": 39.6 },
+                        { "tech": "Contact Form 7", "prevalence": 37.3 }
+                    ],
+                    "Foundational": [
+                        { "tech": "MySQL", "prevalence": 100.0 },
+                        { "tech": "PHP", "prevalence": 100.0 },
+                        { "tech": "jQuery", "prevalence": 91.9 },
+                        { "tech": "RSS", "prevalence": 84.2 },
+                        { "tech": "jQuery Migrate", "prevalence": 80.8 }
+                    ]
+                }
+            },
+            5: {
+                persona: "Ad-Heavy News (Mixed)",
+                business_model: "Ads",
+                median_rank: 5229,
+                tech_philosophy: "Hybrid (WP + React)",
+                ux_score: 9,
+                percent_sites: 6.7,
+                ads_density: 12.22,
+                google_search_reliance: 8.1,
+                ux_vitals: { "Preferences": 2, "Interactions": 2, "Navigation": 2, "Noise": 1, "Adaptive": 2 },
+                tech: {
+                    "Defining": [
+                        { "tech": "Google Publisher Tag", "prevalence": 81.0 },
+                        { "tech": "Prebid", "prevalence": 72.5 },
+                        { "tech": "Google AdSense", "prevalence": 41.6 },
+                        { "tech": "WordPress", "prevalence": 43.4 },
+                        { "tech": "PubMatic", "prevalence": 28.4 }
+                    ],
+                    "Contextual": [
+                        { "tech": "React", "prevalence": 32.9 },
+                        { "tech": "Node.js", "prevalence": 21.5 },
+                        { "tech": "OneTrust", "prevalence": 20.3 },
+                        { "tech": "Yoast SEO", "prevalence": 19.3 }
+                    ],
+                    "Foundational": [
+                        { "tech": "Google Analytics", "prevalence": 87.0 },
+                        { "tech": "Google Tag Manager", "prevalence": 76.8 },
+                        { "tech": "jQuery", "prevalence": 73.1 },
+                        { "tech": "HSTS", "prevalence": 72.8 },
+                        { "tech": "core-js", "prevalence": 69.1 }
+                    ]
+                }
+            },
+            6: {
+                persona: "Major Retailer (Shopify)",
+                business_model: "Direct Sales",
+                median_rank: 6182,
+                tech_philosophy: "Platform (Shopify)",
+                ux_score: 13,
+                percent_sites: 9.8,
+                ads_density: 0.24,
+                google_search_reliance: 8.3,
+                ux_vitals: { "Preferences": 2, "Interactions": 3, "Navigation": 2, "Noise": 3, "Adaptive": 3 },
+                tech: {
+                    "Defining": [
+                        { "tech": "Cart Functionality", "prevalence": 87.2 },
+                        { "tech": "Shopify", "prevalence": 85.2 },
+                        { "tech": "Shop Pay", "prevalence": 72.6 }
+                    ],
+                    "Contextual": [
+                        { "tech": "Apple Pay", "prevalence": 63.0 },
+                        { "tech": "PayPal", "prevalence": 42.5 }
+                    ],
+                    "Foundational": [
+                        { "tech": "Google Analytics", "prevalence": 82.6 },
+                        { "tech": "Google Font API", "prevalence": 77.2 },
+                        { "tech": "Cloudflare", "prevalence": 74.2 },
+                        { "tech": "HSTS", "prevalence": 68.4 },
+                        { "tech": "Google Tag Manager", "prevalence": 65.2 }
+                    ]
+                }
+            },
+            7: {
+                persona: "'Premium' News (React)",
+                business_model: "Ads",
+                median_rank: 5996,
+                tech_philosophy: "Framework/Custom (Modern)",
+                ux_score: 15,
+                percent_sites: 10.4,
+                ads_density: 3.67,
+                google_search_reliance: 6.2,
+                ux_vitals: { "Preferences": 3, "Interactions": 3, "Navigation": 3, "Noise": 3, "Adaptive": 3 },
+                tech: {
+                    "Defining": [
+                        { "tech": "Google Publisher Tag", "prevalence": 58.9 },
+                        { "tech": "Google AdSense", "prevalence": 42.3 },
+                        { "tech": "Prebid", "prevalence": 36.0 },
+                        { "tech": "Next.js", "prevalence": 21.9 }
+                    ],
+                    "Contextual": [
+                        { "tech": "React", "prevalence": 48.0 },
+                        { "tech": "Webpack", "prevalence": 39.8 },
+                        { "tech": "Sentry", "prevalence": 29.2 },
+                        { "tech": "Node.js", "prevalence": 28.5 },
+                        { "tech": "OneTrust", "prevalence": 18.0 }
+                    ],
+                    "Foundational": [
+                        { "tech": "Google Analytics", "prevalence": 85.0 },
+                        { "tech": "Google Tag Manager", "prevalence": 74.8 },
+                        { "tech": "core-js", "prevalence": 70.8 },
+                        { "tech": "HSTS", "prevalence": 69.3 },
+                        { "tech": "jQuery", "prevalence": 63.8 }
+                    ]
+                }
+            },
+            8: {
+                persona: "Ad-Saturated News (WP)",
+                business_model: "Ads",
+                median_rank: 9025,
+                tech_philosophy: "Platform (WordPress)",
+                ux_score: 5,
+                percent_sites: 4.4,
+                ads_density: 26.93,
+                google_search_reliance: 11.8,
+                ux_vitals: { "Preferences": 1, "Interactions": 1, "Navigation": 1, "Noise": 1, "Adaptive": 1 },
+                tech: {
+                    "Defining": [
+                        { "tech": "Google Publisher Tag", "prevalence": 63.2 },
+                        { "tech": "WordPress", "prevalence": 61.4 },
+                        { "tech": "Google AdSense", "prevalence": 53.3 },
+                        { "tech": "Prebid", "prevalence": 50.5 },
+                        { "tech": "Taboola", "prevalence": 26.6 }
+                    ],
+                    "Contextual": [
+                        { "tech": "Site Kit", "prevalence": 22.1 },
+                        { "tech": "Akamai Bot Manager", "prevalence": 21.2 }
+                    ],
+                    "Foundational": [
+                        { "tech": "Google Analytics", "prevalence": 89.6 },
+                        { "tech": "Google Tag Manager", "prevalence": 79.4 },
+                        { "tech": "jQuery", "prevalence": 73.0 },
+                        { "tech": "PHP", "prevalence": 62.4 },
+                        { "tech": "MySQL", "prevalence": 61.5 }
+                    ]
+                }
+            },
+            9: {
+                persona: "Legacy Public Service (ASP.NET)",
+                business_model: "None",
+                median_rank: 3981911,
+                tech_philosophy: "Framework/Custom (Legacy)",
+                ux_score: 7,
+                percent_sites: 10.8,
+                ads_density: 0.02,
+                google_search_reliance: 10.3,
+                ux_vitals: { "Preferences": 1, "Interactions": 1, "Navigation": 1, "Noise": 3, "Adaptive": 1 },
+                tech: {
+                    "Defining": [
+                        { "tech": "Microsoft ASP.NET", "prevalence": 100.0 }
+                    ],
+                    "Contextual": [
+                        { "tech": "Windows Server", "prevalence": 57.8 },
+                        { "tech": "IIS", "prevalence": 57.8 }
+                    ],
+                    "Foundational": [
+                        { "tech": "RSS", "prevalence": 86.1 },
+                        { "tech": "jQuery", "prevalence": 84.1 },
+                        { "tech": "HSTS", "prevalence": 76.5 },
+                        { "tech": "Google Analytics", "prevalence": 73.1 },
+                        { "tech": "Bootstrap", "prevalence": 63.3 }
+                    ]
+                }
+            },
+            10: {
+                persona: "High-Traffic App (React)",
+                business_model: "Direct Sales",
+                median_rank: 7185,
+                tech_philosophy: "Framework/Custom (Modern)",
+                ux_score: 15,
+                percent_sites: 10.0,
+                ads_density: 0.15,
+                google_search_reliance: 2.8,
+                ux_vitals: { "Preferences": 3, "Interactions": 3, "Navigation": 3, "Noise": 3, "Adaptive": 3 },
+                tech: {
+                    "Defining": [],
+                    "Contextual": [
+                        { "tech": "React", "prevalence": 75.5 },
+                        { "tech": "Webpack", "prevalence": 59.6 },
+                        { "tech": "Sentry", "prevalence": 50.8 },
+                        { "tech": "Node.js", "prevalence": 24.7 }
+                    ],
+                    "Foundational": [
+                        { "tech": "core-js", "prevalence": 75.1 },
+                        { "tech": "Google Analytics", "prevalence": 65.5 },
+                        { "tech": "HSTS", "prevalence": 63.8 },
+                        { "tech": "Google Tag Manager", "prevalence": 36.0 },
+                        { "tech": "Google Workspace", "prevalence": 34.0 }
+                    ]
+                }
+            }
+        };
+
+        // --- DOM ELEMENTS ---
+        const overviewSection = document.getElementById('overview-section');
+        const detailSection = document.getElementById('detail-section');
+        const backButton = document.getElementById('back-button');
+        const detailTitle = document.getElementById('detail-title');
+        const detailProfile = document.getElementById('detail-profile');
+
+        // --- CHART.JS INSTANCES ---
+        let radarChart = null;
+        let techDefiningChart = null;
+        let techContextualChart = null;
+        let techFoundationalChart = null;
+
+        // --- HTML MATRIX CHART ---
+        
+        function drawMatrixChart() {
+            const chartData = Object.entries(clusterData).map(([id, data]) => ({
+                cluster: parseInt(id),
+                ...data,
+            }));
+
+            const cols = {
+                "None": document.getElementById('col-none'),
+                "Ads": document.getElementById('col-ads'),
+                "Direct Sales": document.getElementById('col-direct-sales')
+            };
+            
+            const techColors = {
+                "Platform (WordPress)": "bg-orange-300",
+                "Platform (Shopify)": "bg-green-300",
+                "Framework/Custom (Modern)": "bg-blue-300",
+                "Framework/Custom (Legacy)": "bg-gray-300",
+                "Hybrid (WP + React)": "bg-purple-300",
+                "Hybrid (Shopify + React)": "bg-emerald-300"
+            };
+            
+            // Clear previous bubbles
+            Object.values(cols).forEach(col => col.innerHTML = '');
+
+            chartData.forEach(d => {
+                const bubble = document.createElement('div');
+                bubble.className = `cluster-bubble ${techColors[d.tech_philosophy] || 'bg-gray-300'}`;
+                
+                // Y-Position (UX Score)
+                const uxMin = 5;
+                const uxMax = 15;
+                const percentY = (d.ux_score - uxMin) / (uxMax - uxMin);
+                // Invert percentY so 15 is at top (0%) and 5 is at bottom (100%)
+                const invertedPercentY = 1 - percentY;
+                // Calculate size for centering offset
+                const size = Math.max(d.percent_sites * 5, 40); // Base size on % of sites, min 40px
+                bubble.style.top = `calc(${invertedPercentY * 100}% - ${size / 2}px)`; 
+                
+                // Size (Percent of Sites)
+                bubble.style.width = `${size}px`;
+                bubble.style.height = `${size}px`;
+                bubble.style.zIndex = 15 - Math.floor(d.ux_score); // Lower UX on top to prevent overlap issues
+
+                bubble.textContent = d.cluster;
+                bubble.title = `${d.persona}\nUX Score: ${d.ux_score}\nClick to see details`;
+
+                // Add click event
+                bubble.addEventListener('click', () => {
+                    showDetailView(d.cluster);
+                });
+
+                // X-Position (Business Model)
+                const targetCol = cols[d.business_model];
+                if (targetCol) {
+                    targetCol.appendChild(bubble);
+                }
+            });
+        }
+
+        // --- CHART.JS DETAIL CHARTS ---
+
+        function createRadarChart(vitals) {
+            const ctx = document.getElementById('radar-chart').getContext('2d');
+            if (radarChart) {
+                radarChart.destroy();
+            }
+            radarChart = new Chart(ctx, {
+                type: 'radar',
+                data: {
+                    labels: Object.keys(vitals),
+                    datasets: [{
+                        label: 'UX Vitals Score (out of 3)',
+                        data: Object.values(vitals),
+                        fill: true,
+                        backgroundColor: 'rgba(37, 99, 235, 0.2)',
+                        borderColor: 'rgb(37, 99, 235)',
+                        pointBackgroundColor: 'rgb(37, 99, 235)',
+                        pointBorderColor: '#fff',
+                        pointHoverBackgroundColor: '#fff',
+                        pointHoverBorderColor: 'rgb(37, 99, 235)'
+                    }]
+                },
+                options: {
+                    maintainAspectRatio: false,
+                    scales: {
+                        r: {
+                            angleLines: { color: '#d1d5db' },
+                            grid: { color: '#e5e7eb' },
+                            pointLabels: { 
+                                font: { size: 13, weight: '600', family: 'Inter, sans-serif' },
+                                color: '#1f2937'
+                            },
+                            ticks: {
+                                backdropColor: 'rgba(255, 255, 255, 0.7)',
+                                color: '#4b5563',
+                                stepSize: 1,
+                                font: { size: 12, family: 'Inter, sans-serif' }
+                            },
+                            min: 0,
+                            max: 3
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { 
+                                font: { size: 14, family: 'Inter, sans-serif' },
+                                color: '#374151'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function createTechBarChart(chartInstance, canvasId, techData, title, color) {
+            const ctx = document.getElementById(canvasId).getContext('2d');
+            if (chartInstance) {
+                chartInstance.destroy();
+            }
+            
+            // Ensure data is sorted descending by prevalence
+            const sortedData = [...techData].sort((a, b) => b.prevalence - a.prevalence);
+            
+            const labels = sortedData.map(d => d.tech);
+            const data = sortedData.map(d => d.prevalence);
+
+            return new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Prevalence in Cluster',
+                        data: data,
+                        backgroundColor: color,
+                        barPercentage: 0.7,
+                        categoryPercentage: 0.7
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        title: {
+                            display: false,
+                            text: title
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return `${context.dataset.label}: ${context.raw.toFixed(1)}%`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            beginAtZero: true,
+                            max: 100,
+                            grid: { color: '#f3f4f6' },
+                            ticks: {
+                                font: { size: 12, family: 'Inter, sans-serif' },
+                                color: '#4b5563',
+                                callback: function(value) {
+                                    return value + '%'
+                                }
+                            }
+                        },
+                        y: {
+                            grid: { display: false },
+                            ticks: {
+                                font: { size: 13, family: 'Inter, sans-serif' },
+                                color: '#1f2937'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // --- NAVIGATION & DATA HYDRATION ---
+
+        function showOverviewView() {
+            overviewSection.classList.remove('hidden');
+            detailSection.classList.add('hidden');
+        }
+
+        function showDetailView(clusterId) {
+            const data = clusterData[clusterId];
+            if (!data) return;
+
+            // 1. Update Title and Profile Card
+            detailTitle.textContent = `Cluster ${clusterId}: ${data.persona}`;
+            
+            const profileHTML = `
+                <p><span class="font-semibold text-gray-800">Business Model:</span> <span class="tag bg-blue-100 text-blue-800">${data.business_model}</span></p>
+                <p><span class="font-semibold text-gray-800">Tech Philosophy:</span> <span class="tag bg-purple-100 text-purple-800">${data.tech_philosophy}</span></p>
+                <p><span class="font-semibold text-gray-800">Median Site Rank:</span> <span class="tag bg-gray-100 text-gray-800">${data.median_rank.toLocaleString()}</span></p>
+                <p><span class="font-semibold text-gray-800">Overall UX Score:</span> <span class="tag bg-green-100 text-green-800">${data.ux_score} / 15</span></p>
+                <p><span class="font-semibold text-gray-800">Ad Density:</span> <span class="tag bg-red-100 text-red-800">${data.ads_density.toFixed(2)}</span></p>
+                <p><span class="font-semibold text-gray-800">Google Reliance:</span> <span class="tag bg-yellow-100 text-yellow-800">${data.google_search_reliance.toFixed(1)}%</span></p>
+                <p><span class="font-semibold text-gray-800">Cluster Size:</span> <span class="tag bg-gray-100 text-gray-800">${data.percent_sites.toFixed(1)}% of sites</span></p>
+            `;
+            detailProfile.innerHTML = profileHTML;
+
+            // 2. Create/Update Charts
+            createRadarChart(data.ux_vitals);
+            
+            techDefiningChart = createTechBarChart(techDefiningChart, 'tech-defining-chart', data.tech.Defining, 'Top 5 Defining Technologies', '#fb923c'); // orange-400
+            techContextualChart = createTechBarChart(techContextualChart, 'tech-contextual-chart', data.tech.Contextual, 'Top 5 Contextual Technologies', '#60a5fa'); // blue-400
+            techFoundationalChart = createTechBarChart(techFoundationalChart, 'tech-foundational-chart', data.tech.Foundational, 'Top 5 Foundational Technologies', '#a78bfa'); // violet-400
+
+            // 3. Toggle Views
+            overviewSection.classList.add('hidden');
+            detailSection.classList.remove('hidden');
+            window.scrollTo(0, 0);
+        }
+
+        // --- INITIALIZATION ---
+        
+        document.addEventListener('DOMContentLoaded', () => {
+            drawMatrixChart();
+            backButton.addEventListener('click', showOverviewView);
+        });
+
+    </script>
+</body>
+</html>
+
